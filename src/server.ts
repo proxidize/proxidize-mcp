@@ -38,14 +38,46 @@ async function resolveSubscriptionUsername(
   }
 }
 
-/** Looks up which plans the current token's account has (3 API calls). */
+const USER_INFO_PATHS = {
+  perProxyUser: "/perproxy/mobile/user-info",
+  perGbUser: "/pergb/mobile/user-info",
+  resiUser: "/pergb/residential/user-info",
+} as const;
+
+async function resolveUserInfoUsername(path: string): Promise<string | null> {
+  try {
+    const res = await get<{ username?: unknown }>(path);
+    return typeof res?.username === "string" && res.username ? res.username : null;
+  } catch (err) {
+    logger.warn(`failed to read ${path}`, {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+/**
+ * Looks up which plans the current token's account has (3 API calls, plus 3
+ * more fallback calls when the account has no subscription at all).
+ */
 export async function discoverPlans(): Promise<Plans> {
   const [perProxyUser, perGbUser, resiUser] = await Promise.all([
     resolveSubscriptionUsername("per_proxy_mobile"),
     resolveSubscriptionUsername("per_gb_mobile"),
     resolveSubscriptionUsername("per_gb_residential"),
   ]);
-  return { perProxyUser, perGbUser, resiUser };
+  if (perProxyUser || perGbUser || resiUser) {
+    return { perProxyUser, perGbUser, resiUser };
+  }
+  // Free trials are not stored as Subscription rows, so /subscription finds
+  // nothing. The user-info endpoints still return the trial username while the
+  // trial is active, and the backend accepts it.
+  const [tPerProxy, tPerGb, tResi] = await Promise.all([
+    resolveUserInfoUsername(USER_INFO_PATHS.perProxyUser),
+    resolveUserInfoUsername(USER_INFO_PATHS.perGbUser),
+    resolveUserInfoUsername(USER_INFO_PATHS.resiUser),
+  ]);
+  return { perProxyUser: tPerProxy, perGbUser: tPerGb, resiUser: tResi };
 }
 
 function instructions(mode: Mode): string {
@@ -67,6 +99,12 @@ function instructions(mode: Mode): string {
     "The proxy field is 'username:password' credentials: HTTP ports accept them " +
     "directly (e.g. curl -x <http_url> https://httpbin.org/ip), while SOCKS ports " +
     socksHint +
+    "UDP is supported on mobile proxies only (per-proxy and per-GB, not residential), " +
+    "over SOCKS5 only (UDP ASSOCIATE; HTTP proxies do not carry UDP). It is an " +
+    "account-level switch the user turns on in the Proxidize dashboard (these tools " +
+    "cannot toggle it); the current state is the `rules.udp_enabled` field of the " +
+    "usage/account info. While UDP is on, traffic only uses UDP-capable locations, so " +
+    "a saved location may be unavailable. Destination ports are limited to 80 and 443.\n\n" +
     "Analytics tools (get_traffic_analytics, get_top_domains, get_connection_history) " +
     "answer questions about what the proxies actually did: bandwidth over time, " +
     "top destination domains, and a per-request connection log with errors.\n\n" +
