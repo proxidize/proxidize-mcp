@@ -252,6 +252,10 @@ Increase the timeout: set `PROXIDIZE_TIMEOUT` to `60000` in your env config.
 
 This isn't a token or account problem — it's Proxidize's Acceptable Use Policy blocking the destination before the request leaves the network. Accounts with only KYC (individual identity) verification are blocked from financial, HR/recruitment (e.g. `myworkdayjobs.com`), and consumer-review sites; KYB (business) verification unlocks those categories. A separate list (adult, crypto, gambling, streaming, government/military, etc.) stays blocked for every account regardless of tier. See [proxidize.com/kyc](https://proxidize.com/kyc/) for the verification tiers and full blocked-category list, or check your account's verification status in the Proxidize dashboard under Settings. `get_connection_history` surfaces a hint automatically when it sees this error type.
 
+### UDP
+
+UDP is available on mobile proxies only (Per Proxy and Per GB; not Residential Per GB) and works over SOCKS5 only, via UDP ASSOCIATE. HTTP proxies don't carry UDP. It's an account-level switch you turn on in the Proxidize dashboard (the MCP tools can't toggle it); the current state shows as `rules.udp_enabled` in the account info (e.g. `mobile_get_usage`). While UDP is on, traffic only routes through UDP-capable locations, so a saved location may be unavailable (choose a state or "Fastest"). Destination ports are limited to 80 and 443. See [UDP on mobile proxies](https://help.proxidize.com/plans-and-features/udp-on-mobile-proxies).
+
 ---
 
 ## Development
