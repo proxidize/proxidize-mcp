@@ -127,7 +127,7 @@ test("discovers tools via legacy wire filters with canonical responses", async (
 
 test("get_subscription explains an empty result instead of returning a bare empty list", async () => {
   const { startFakeApi } = await import("./helpers.mjs");
-  const api = await startFakeApi({ plansFor: () => ({}) });
+  const api = await startFakeApi({ plansFor: () => ({}), userInfoFor: () => false });
   const transport = new StdioClientTransport({
     command: "node",
     args: ["dist/index.js"],
@@ -155,6 +155,44 @@ test("get_subscription explains an empty result instead of returning a bare empt
     assert.equal(one.content.length, 2);
     assert.match(one.content[1].text, /No active per_gb_mobile plan/);
     assert.match(one.content[1].text, /without a type/);
+  } finally {
+    await client.close();
+    await api.close();
+  }
+});
+
+test("get_subscription says a free trial is active instead of claiming there is no plan", async () => {
+  const { startFakeApi } = await import("./helpers.mjs");
+  const api = await startFakeApi({
+    plansFor: () => ({}),
+    userInfoFor: (_auth, path) => path === "/perproxy/mobile/user-info",
+  });
+  const transport = new StdioClientTransport({
+    command: "node",
+    args: ["dist/index.js"],
+    env: {
+      ...process.env,
+      PROXIDIZE_API_TOKEN: "trial-token",
+      PROXIDIZE_BASE_URL: api.url,
+      PROXIDIZE_MAX_RETRIES: "0",
+      PROXIDIZE_DISABLE_ANALYTICS: "1",
+    },
+  });
+  const client = new Client({ name: "trial-note-test", version: "1.0.0" });
+  try {
+    await client.connect(transport);
+    const all = await client.callTool({ name: "get_subscription", arguments: {} });
+    assert.equal(all.structuredContent.total, 0);
+    assert.equal(all.content.length, 2);
+    assert.match(all.content[1].text, /active free trial/);
+    assert.match(all.content[1].text, /per_proxy_mobile/);
+    assert.doesNotMatch(all.content[1].text, /No active Proxidize plan/);
+
+    const trialType = await client.callTool({ name: "get_subscription", arguments: { type: "per_proxy_mobile" } });
+    assert.match(trialType.content[1].text, /active free trial/);
+
+    const other = await client.callTool({ name: "get_subscription", arguments: { type: "per_gb_mobile" } });
+    assert.match(other.content[1].text, /No active per_gb_mobile plan/);
   } finally {
     await client.close();
     await api.close();
