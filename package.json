@@ -56,5 +56,8 @@
     "@types/node": "^25.8.0",
     "shx": "^0.4.0",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }
