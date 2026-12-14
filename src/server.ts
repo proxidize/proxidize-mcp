@@ -9,6 +9,7 @@ import { registerFeedbackTools } from "./tools/feedback.js";
 import { registerPerProxyTools } from "./tools/per-proxy.js";
 import { registerPerGbTools } from "./tools/per-gb.js";
 import { instrumentServer } from "./telemetry.js";
+import { resolveUserInfoUsername, USER_INFO_PATHS } from "./trial.js";
 import type { Paginated, Subscription } from "./schemas.js";
 import {
   getActiveSubscriptionUsername,
@@ -38,24 +39,6 @@ async function resolveSubscriptionUsername(
   }
 }
 
-const USER_INFO_PATHS = {
-  perProxyUser: "/perproxy/mobile/user-info",
-  perGbUser: "/pergb/mobile/user-info",
-  resiUser: "/pergb/residential/user-info",
-} as const;
-
-async function resolveUserInfoUsername(path: string): Promise<string | null> {
-  try {
-    const res = await get<{ username?: unknown }>(path);
-    return typeof res?.username === "string" && res.username ? res.username : null;
-  } catch (err) {
-    logger.warn(`failed to read ${path}`, {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
-}
-
 /**
  * Looks up which plans the current token's account has (3 API calls, plus 3
  * more fallback calls when the account has no subscription at all).
@@ -73,9 +56,9 @@ export async function discoverPlans(): Promise<Plans> {
   // nothing. The user-info endpoints still return the trial username while the
   // trial is active, and the backend accepts it.
   const [tPerProxy, tPerGb, tResi] = await Promise.all([
-    resolveUserInfoUsername(USER_INFO_PATHS.perProxyUser),
-    resolveUserInfoUsername(USER_INFO_PATHS.perGbUser),
-    resolveUserInfoUsername(USER_INFO_PATHS.resiUser),
+    resolveUserInfoUsername(USER_INFO_PATHS.per_proxy_mobile),
+    resolveUserInfoUsername(USER_INFO_PATHS.per_gb_mobile),
+    resolveUserInfoUsername(USER_INFO_PATHS.per_gb_residential),
   ]);
   return { perProxyUser: tPerProxy, perGbUser: tPerGb, resiUser: tResi };
 }

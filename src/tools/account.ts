@@ -4,11 +4,13 @@ import axios from "axios";
 import { get } from "../client.js";
 import { getMode } from "../context.js";
 import { ok } from "../result.js";
+import { findTrialTypes } from "../trial.js";
 import { outputSchemas } from "../schemas.js";
 import type { Paginated, Subscription } from "../schemas.js";
 import {
   canonicalSubscriptionTypes,
   CanonicalSubscriptionTypeSchema,
+  type CanonicalSubscriptionType,
   filterSubscriptionResponse,
   toLegacyWireType,
 } from "../subscriptions.js";
@@ -48,17 +50,28 @@ export function noPlanNote(): string {
         `${GET_A_PLAN} Restart your MCP client after buying so the tools appear.`;
 }
 
-function subscriptionsResult(data: Paginated<Subscription>, scope: string): CallToolResult {
+const TRIAL_NOTE_PREFIX =
+  "This account has no paid subscription but is on an active free trial, so the proxy tools are available. " +
+  "get_subscription only lists paid plans, so this empty list does not mean the account has no access. " +
+  "Do not tell the user they have no plan. ";
+
+async function subscriptionsResult(
+  data: Paginated<Subscription>,
+  scope: "all" | CanonicalSubscriptionType
+): Promise<CallToolResult> {
   const result = ok(data);
-  if (data.data.length === 0) {
-    result.content.push({
-      type: "text",
-      text:
-        scope === "all"
-          ? noPlanNote()
-          : `No active ${scope} plan was found for this account. Call get_subscription without a type to see every plan on the account.`,
-    });
+  if (data.data.length > 0) return result;
+
+  const trialTypes = await findTrialTypes(scope === "all" ? canonicalSubscriptionTypes : [scope]);
+  let text: string;
+  if (trialTypes.length > 0) {
+    text = `${TRIAL_NOTE_PREFIX}Trial plans: ${trialTypes.join(", ")}.`;
+  } else if (scope === "all") {
+    text = noPlanNote();
+  } else {
+    text = `No active ${scope} plan was found for this account. Call get_subscription without a type to see every plan on the account.`;
   }
+  result.content.push({ type: "text", text });
   return result;
 }
 
@@ -83,7 +96,7 @@ export function registerAccountTools(
     },
     async ({ type }) => {
       if (!type) {
-        return subscriptionsResult(await getAllSubscriptions(), "all");
+        return await subscriptionsResult(await getAllSubscriptions(), "all");
       }
 
       const data = filterSubscriptionResponse(
@@ -92,7 +105,7 @@ export function registerAccountTools(
         }),
         type
       );
-      return subscriptionsResult(data, type);
+      return await subscriptionsResult(data, type);
     }
   );
 

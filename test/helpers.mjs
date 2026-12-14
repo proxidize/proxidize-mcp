@@ -23,7 +23,7 @@ export const allPlans = {
  * Fake Proxidize API. `plansFor(authHeader)` decides which plans a caller has,
  * so tests can give two users different accounts. Records every request.
  */
-export async function startFakeApi({ plansFor = () => allPlans, delayMs = 0 } = {}) {
+export async function startFakeApi({ plansFor = () => allPlans, delayMs = 0, userInfoFor = () => true } = {}) {
   const requests = [];
   const api = createServer(async (request, response) => {
     if (delayMs) await new Promise((r) => setTimeout(r, Math.random() * delayMs));
@@ -33,6 +33,11 @@ export async function startFakeApi({ plansFor = () => allPlans, delayMs = 0 } = 
       const data = (plansFor(request.headers.authorization) ?? {})[url.searchParams.get("type")] ?? [];
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ page: 1, perPage: 20, total: data.length, data }));
+      return;
+    }
+    if (url.pathname.endsWith("/user-info") && !userInfoFor(request.headers.authorization, url.pathname)) {
+      response.writeHead(404, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ detail: "Not found" }));
       return;
     }
     response.writeHead(200, { "Content-Type": "application/json" });
